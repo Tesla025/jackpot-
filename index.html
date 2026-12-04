@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>JOCKPOT - Virtual</title>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif}
+body{margin:0;background:#111;display:flex;justify-content:center}
+.phone{width:100%;max-width:420px;min-height:100vh;background:linear-gradient(#ffd700,#b8860b);padding:10px}
+.top{background:linear-gradient(#ff9a9e,#a18cd1,#fbc2eb);border:3px solid #fff;border-radius:12px;padding:10px;text-align:center}
+.displays{display:flex;gap:8px}
+.box{flex:1}.box span{font-weight:900;color:#ff2d55;font-size:14px}
+.display{background:#111;color:#ff0000;font-size:24px;font-weight:900;padding:4px;border:3px inset #555;border-radius:6px}
+.userbar{display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:20px;padding:6px 10px;margin-top:8px;font-size:13px;font-weight:bold}
+.wheel-wrap{position:relative;width:280px;height:280px;margin:14px auto}
+.wheel{width:100%;height:100%;border-radius:50%;border:8px solid #00c6ff;background:#fff;position:relative;transition:transform 4s cubic-bezier(.1,.8,.1,1);overflow:hidden}
+.animal{position:absolute;width:48px;height:48px;border-radius:50%;border:2px solid gold;overflow:hidden;background:#fff}
+.animal img{width:100%;height:100%;object-fit:cover}
+.center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:82px;height:82px;background:#ffcc00;border-radius:50%;border:4px solid #fff;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:900;font-size:15px;z-index:5}
+.pointer{position:absolute;top:-8px;left:50%;transform:translateX(-50%);font-size:28px;z-index:10}
+.controls{background:#00bfff;border-radius:12px;padding:12px;text-align:center;margin-top:8px}
+.bet-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.bet-btn{border:3px solid #fff;border-radius:12px;overflow:hidden;padding:0;background:#fff;cursor:pointer}
+.bet-btn img{width:100%;height:52px;object-fit:cover;display:block}
+.bet-btn span{display:block;font-size:11px;font-weight:900;background:#ff2d78;color:#fff;padding:2px}
+.bet-btn.active{outline:4px solid yellow;transform:scale(1.08)}
+button.big{background:#ffcc00;border:3px solid #fff;padding:12px 28px;font-size:18px;font-weight:900;border-radius:20px;cursor:pointer;width:100%}
+button.big:disabled{background:#999;opacity:.6}
+input,select{width:100%;padding:12px;border-radius:10px;border:2px solid #ddd;margin:6px 0;font-size:16px}
+.card{background:#fff;border-radius:14px;padding:14px;margin:10px 0}
+.small{font-size:12px;color:#555}
+.age{font-size:11px;color:#fff;font-weight:bold;margin-top:6px}
+.modal{background:#fff;border-radius:14px;padding:14px;margin-top:10px;text-align:left}
+img.preview{width:100%;border-radius:10px;margin-top:8px;display:none}
+.notif{background:#fff3cd;border:1px solid #ffcc00;border-radius:10px;padding:8px;margin:6px 0;font-size:13px;text-align:left}
+.log{background:#f8f8f8;border-radius:8px;padding:8px;margin:5px 0;font-size:12px;text-align:left}
+</style>
+</head>
+<body>
+<div class="phone" id="app"></div>
+<script>
+const ANIMALS=[
+ {name:"Lion",img:"https://images.unsplash.com/photo-1546182990-dffeafbe841d?w=200&q=80"},
+ {name:"Tiger",img:"https://images.unsplash.com/photo-1561731216-c3a4d99437d5?w=200&q=80"},
+ {name:"Elephant",img:"https://images.unsplash.com/photo-1557050543-4d5f4e07ef46?w=200&q=80"},
+ {name:"Monkey",img:"https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=200&q=80"},
+ {name:"Zebra",img:"https://images.unsplash.com/photo-1501706362039-c06b2d715385?w=200&q=80"},
+ {name:"Rabbit",img:"https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=200&q=80"},
+ {name:"Peacock",img:"https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=200&q=80"},
+ {name:"Panda",img:"https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?w=200&q=80"},
+];
+let user=null, credit=0, bonus=0, bet=10, selected=0, rotation=0, showDepositForm=false, proofImage="";
+// Admin settings - TRANSPARENT, shown to players
+let settings = JSON.parse(localStorage.getItem('jockpot_settings')||'{"mode":"NORMAL","winMultiplier":10}');
+let logs = JSON.parse(localStorage.getItem('jockpot_logs')||'[]');
+let notifications = JSON.parse(localStorage.getItem('jockpot_notifs')||'[]');
+function saveSettings(){ localStorage.setItem('jockpot_settings', JSON.stringify(settings)); }
+function addLog(msg){ logs.unshift(new Date().toLocaleString()+" - "+msg); logs=logs.slice(0,100); localStorage.setItem('jockpot_logs', JSON.stringify(logs)); }
+function saveNotifs(){ localStorage.setItem('jockpot_notifs', JSON.stringify(notifications)); }
+function save(){ if(user) localStorage.setItem('jockpot_'+user.phone, JSON.stringify({pin:user.pin, credit})); }
+function loadUser(p){ const d=localStorage.getItem('jockpot_'+p); return d?JSON.parse(d):null; }
+
+function showLogin(){
+ let notifHtml = notifications.slice(0,3).map(n=>`<div class="notif">📢 <b>Admin:</b> ${n.text}<br><small>${n.time}</small></div>`).join('');
+ document.getElementById('app').innerHTML=`
+ <div class="card"><h2 style="text-align:center">🎰 JOCKPOT</h2>
+ <p style="text-align:center"><b>VIRTUAL MONEY ONLY<br>NO REAL CASH</b></p>
+ <p style="text-align:center;background:#e8f5e9;padding:6px;border-radius:8px;font-size:12px">Game Mode: <b>${settings.mode}</b> | Win: x${settings.winMultiplier} | Shown to all players</p>
+ ${notifHtml}
+ <input id="phone" placeholder="Phone Number" inputmode="numeric">
+ <input id="pin" placeholder="4-Digit PIN" maxlength="4" inputmode="numeric" type="password">
+ <button class="big" onclick="login()">LOGIN</button>
+ <button class="big" style="background:#fff;margin-top:8px" onclick="createAcc()">CREATE ACCOUNT</button>
+ <button class="big" style="background:#111;color:#fff;margin-top:8px" onclick="showAdminLogin()">ADMIN LOGIN</button>
+ <p class="small">New account starts at <b>0 credit</b>. Do virtual deposit to play.</p>
+ <p style="text-align:center;font-size:12px">🔞 18+ VIRTUAL GAME</p></div>`;
+}
+function createAcc(){
+ const phone=document.getElementById('phone').value.trim();
+ const pin=document.getElementById('pin').value.trim();
+ if(phone.length<10||pin.length!==4) return alert("Enter valid phone and 4-digit PIN");
+ if(loadUser(phone)) return alert("Account exists, login");
+ user={phone,pin}; credit=0; bonus=0; save(); addLog("New account: "+phone); showGame();
+}
+function login(){
+ const phone=document.getElementById('phone').value.trim();
+ const pin=document.getElementById('pin').value.trim();
+ const d=loadUser(phone);
+ if(!d||d.pin!==pin) return alert("Wrong phone or PIN");
+ user={phone,pin}; credit=d.credit; addLog("Login: "+phone); showGame();
+}
+function logout(){ user=null; showLogin(); }
+
+// ADMIN
+function showAdminLogin(){
+ document.getElementById('app').innerHTML=`
+ <div class="card"><h2 style="text-align:center">🔐 ADMIN</h2>
+ <p class="small">Demo admin PIN is <b>1234</b> - change it in code before sharing.</p>
+ <input id="adminPin" placeholder="Admin PIN" type="password" inputmode="numeric">
+ <button class="big" onclick="adminLogin()">ENTER ADMIN</button>
+ <button class="big" style="background:#eee;margin-top:8px" onclick="showLogin()">Back</button></div>`;
+}
+function adminLogin(){
+ if(document.getElementById('adminPin').value!=="1234") return alert("Wrong admin PIN");
+ showAdmin();
+}
+function showAdmin(){
+ let totalPlayers = Object.keys(localStorage).filter(k=>k.startsWith('jockpot_0')||k.startsWith('jockpot_05')).length;
+ let logsHtml = logs.slice(0,30).map(l=>`<div class="log">${l}</div>`).join('') || "No activity yet";
+ let notifHtml = notifications.map((n,i)=>`<div class="log">📢 ${n.text} - ${n.time} <button onclick="deleteNotif(${i})">Delete</button></div>`).join('');
+ document.getElementById('app').innerHTML=`
+ <div class="card"><h2>📊 ADMIN DASHBOARD</h2>
+ <p class="small">Monitors ONLY in-app game activity. No location, no outside tracking.</p>
+ <p><b>Game Mode (visible to players):</b> ${settings.mode} | Win Multiplier: x${settings.winMultiplier}</p>
+ <label>Change Game Mode (transparent):</label>
+ <select id="modeSel"><option ${settings.mode==='EASY'?'selected':''}>EASY</option><option ${settings.mode==='NORMAL'?'selected':''}>NORMAL</option><option ${settings.mode==='HARD'?'selected':''}>HARD</option></select>
+ <label>Win Multiplier (shown to players):</label>
+ <select id="multSel"><option value="5" ${settings.winMultiplier==5?'selected':''}>x5</option><option value="10" ${settings.winMultiplier==10?'selected':''}>x10</option><option value="20" ${settings.winMultiplier==20?'selected':''}>x20</option></select>
+ <button class="big" onclick="saveAdminSettings()">SAVE GAME SETTINGS</button>
+ <hr>
+ <h3>📢 Send Notification to All Users</h3>
+ <input id="notifText" placeholder="e.g. Double Win Weekend! Virtual only">
+ <button class="big" onclick="sendNotif()">SEND NOTIFICATION</button>
+ ${notifHtml}
+ <hr><h3>📋 Activity Log (In-App Only)</h3>${logsHtml}
+ <button class="big" style="background:#eee;margin-top:10px" onclick="showLogin()">Logout Admin</button></div>`;
+}
+function saveAdminSettings(){
+ settings.mode=document.getElementById('modeSel').value;
+ settings.winMultiplier=parseInt(document.getElementById('multSel').value);
+ saveSettings(); addLog("Admin changed mode to "+settings.mode+" x"+settings.winMultiplier);
+ alert("Saved. Players will see new mode: "+settings.mode+" x"+settings.winMultiplier);
+ showAdmin();
+}
+function sendNotif(){
+ const t=document.getElementById('notifText').value.trim(); if(!t) return alert("Type message");
+ notifications.unshift({text:t, time:new Date().toLocaleString()}); saveNotifs(); addLog("Admin sent notification: "+t); alert("Notification sent to all users"); showAdmin();
+}
+function deleteNotif(i){ notifications.splice(i,1); saveNotifs(); showAdmin(); }
+
+// PLAYER GAME
+function showGame(){
+ const wheelAnimals=[...ANIMALS,...ANIMALS,...ANIMALS,...ANIMALS].slice(0,20);
+ let wheelHtml=wheelAnimals.map((a,i)=>{
+   const ang=(i/20)*360, rad=ang*Math.PI/180;
+   const x=140+Math.sin(rad)*108-24, y=140-Math.cos(rad)*108-24;
+   return `<div class="animal" style="left:${x}px;top:${y}px"><img src="${a.img}"></div>`;
+ }).join('');
+ let betsHtml=ANIMALS.map((a,i)=>`<button class="bet-btn ${i===selected?'active':''}" onclick="selectBet(${i})"><img src="${a.img}"><span>${a.name}</span></button>`).join('');
+ let notifHtml = notifications.slice(0,2).map(n=>`<div class="notif">📢 <b>Admin:</b> ${n.text}</div>`).join('');
+ let depositHtml = showDepositForm ? `
+  <div class="modal"><h3 style="margin:0;text-align:center">VIRTUAL DEPOSIT</h3>
+   <p style="text-align:center;color:red;font-weight:900;font-size:13px">VIRTUAL ONLY - DO NOT SEND REAL MONEY</p>
+   <div style="background:#fff3cd;border:2px dashed #ffcc00;border-radius:10px;padding:10px;text-align:center"><div style="font-size:12px">Virtual Deposit Account (Demo)</div><div style="font-size:22px;font-weight:900">YOUR_NUMBER_HERE</div></div>
+   <input id="depAmt" placeholder="Amount e.g. 50" inputmode="numeric">
+   <input id="depRef" placeholder="Reference e.g. DEMO123">
+   <label class="small">Upload Proof Screenshot:</label>
+   <input type="file" accept="image/*" onchange="previewProof(event)">
+   <img id="proofPreview" class="preview">
+   <button class="big" onclick="submitDeposit()">SUBMIT - GET VIRTUAL CREDIT</button>
+   <button class="big" style="background:#eee;margin-top:6px" onclick="cancelDeposit()">Cancel</button></div>` : '';
+ document.getElementById('app').innerHTML=`
+ <div class="top">
+  <div class="displays"><div class="box"><span>BONUS-WIN</span><div class="display">${bonus}</div></div>
+  <div class="box"><span>CREDIT</span><div class="display" id="creditEl">${credit}</div></div></div>
+  <div class="userbar"><span>📱 ${user.phone}</span><span>VIRTUAL</span><button onclick="logout()">Logout</button></div>
+  ${notifHtml}
+  <div style="background:#e8f5e9;padding:4px;font-size:12px;font-weight:bold">Mode: ${settings.mode} | Win x${settings.winMultiplier} | Virtual Only</div>
+  <div class="wheel-wrap"><div class="pointer">▼</div><div class="wheel" id="wheel">${wheelHtml}<div class="center">JP<br>JOCKPOT</div></div></div>
+  <div style="background:#fff;padding:5px;font-weight:bold;font-size:12px">WIN x${settings.winMultiplier} IF YOUR ANIMAL WINS</div>
+  <div class="age">🔞 18+ VIRTUAL ONLY</div>
+ </div>
+ <div class="controls">
+  <div style="color:#fff;font-weight:bold">Choose Animal</div>
+  <div class="bet-grid">${betsHtml}</div>
+  <div style="color:#fff">Bet: <button onclick="chgBet(-10)">-</button> <b id="betAmt">${bet}</b> <button onclick="chgBet(10)">+</button></div><br>
+  <button class="big" ${credit<bet?'disabled':''} onclick="spin()">${credit===0?'DEPOSIT FIRST TO SPIN':'SPIN 🎰'}</button>
+  ${credit===0?'<p style="color:#fff;font-weight:bold">⚠️ CREDIT IS 0 - Do virtual deposit below</p>':''}
+  <div id="result" style="margin-top:8px;font-weight:900;color:#fff"></div>
+  <button class="big" style="background:#fff;margin-top:10px" onclick="openDeposit()">+ ADD VIRTUAL CREDIT</button>
+  ${depositHtml}
+ </div>`;
+}
+function selectBet(i){ selected=i; document.querySelectorAll('.bet-btn').forEach((b,idx)=>b.classList.toggle('active',idx===i)); }
+function chgBet(v){ bet=Math.max(10,bet+v); const el=document.getElementById('betAmt'); if(el) el.textContent=bet; }
+function openDeposit(){ showDepositForm=true; proofImage=""; showGame(); }
+function cancelDeposit(){ showDepositForm=false; showGame(); }
+function previewProof(e){
+ const file=e.target.files[0]; if(!file) return;
+ const reader=new FileReader();
+ reader.onload=(ev)=>{ proofImage=ev.target.result; const img=document.getElementById('proofPreview'); img.src=proofImage; img.style.display='block'; };
+ reader.readAsDataURL(file);
+}
+function submitDeposit(){
+ const amt=parseInt(document.getElementById('depAmt').value);
+ const ref=document.getElementById('depRef').value.trim();
+ if(!amt||amt<=0) return alert("Enter amount");
+ if(!ref) return alert("Enter reference");
+ if(!proofImage) return alert("Upload proof screenshot first");
+ credit+=amt; showDepositForm=false; save(); addLog("Deposit: "+user.phone+" +"+amt+" Ref:"+ref);
+ alert("Virtual Deposit Successful! +"+amt+" credits. Ref: "+ref);
+ showGame();
+}
+function spin(){
+ if(credit===0) return alert("Credit is 0. Do virtual deposit first.");
+ if(credit<bet) return alert("Not enough credit.");
+ credit-=bet;
+ // Transparent difficulty: EASY = higher chance to hit chosen animal, HARD = lower, NORMAL = random
+ let winIdx;
+ const wheelAnimals=[...ANIMALS,...ANIMALS,...ANIMALS,...ANIMALS].slice(0,20);
+ if(settings.mode==='EASY' && Math.random()<0.4){ winIdx = wheelAnimals.findIndex(a=>a.name===ANIMALS[selected].name); }
+ else if(settings.mode==='HARD' && Math.random()<0.8){ do{ winIdx=Math.floor(Math.random()*20); }while(wheelAnimals[winIdx].name===ANIMALS[selected].name); }
+ else { winIdx=Math.floor(Math.random()*20); }
+ const winAnimal=wheelAnimals[winIdx];
+ rotation+=360*5+winIdx*(360/20);
+ document.getElementById('wheel').style.transform=`rotate(${rotation}deg)`;
+ document.getElementById('result').textContent="Spinning... Mode: "+settings.mode;
+ setTimeout(()=>{
+  if(ANIMALS[selected].name===winAnimal.name){
+    const win=bet*settings.winMultiplier; credit+=win; bonus=win;
+    document.getElementById('result').textContent="🎉 JACKPOT! "+winAnimal.name+" WIN +"+win;
+    addLog("WIN: "+user.phone+" won "+win+" on "+winAnimal.name);
+  } else {
+    document.getElementById('result').textContent="Result: "+winAnimal.name+" - Try Again!";
+    addLog("Spin: "+user.phone+" bet "+bet+" on "+ANIMALS[selected].name+" got "+winAnimal.name);
+  }
+  save(); showGame();
+ },4100);
+}
+showLogin();
+</script>
+</body>
+</html>
